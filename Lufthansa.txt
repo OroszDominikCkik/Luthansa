@@ -1,0 +1,243 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+namespace Lufthansa
+{
+    public struct csomag
+    {
+        public string azon;
+        public double suly;
+        public double terfogat;
+    }
+
+    public struct csaladicsomag
+    {
+        public string csaladazon;
+        public double osszsuly;
+        public double osszterfogat;
+        public List<csomag> csomagok;
+    }
+
+    public struct kontener
+    {
+        public int azon;
+        public int erokar;
+        public double suly;
+        public double terfogat;
+        public List<csaladicsomag> csaladok;
+    }
+
+    internal class Program
+    {
+        static Dictionary<string, csaladicsomag> beolvas(string fajlnev)
+        {
+            Dictionary<string, csaladicsomag> csaladok = new Dictionary<string, csaladicsomag>();
+            StreamReader sr = new StreamReader(fajlnev);
+
+            while (!sr.EndOfStream)
+            {
+                string sor = sr.ReadLine();
+                string[] adatok = sor.Replace(".", ",").Split(';');
+
+                string csomagAzon = adatok[0];
+                string csaladAzon = adatok[1];
+                double suly = Convert.ToDouble(adatok[2]);
+                double terfogat = Convert.ToDouble(adatok[3]);
+
+                if (csaladok.ContainsKey(csaladAzon))
+                {
+                    csaladicsomag cs = csaladok[csaladAzon];
+                    cs.osszsuly = cs.osszsuly + suly;
+                    cs.osszterfogat = cs.osszterfogat + terfogat;
+
+                    csomag uj = new csomag();
+                    uj.azon = csomagAzon;
+                    uj.suly = suly;
+                    uj.terfogat = terfogat;
+
+                    cs.csomagok.Add(uj);
+
+                    csaladok[csaladAzon] = cs;
+                }
+                else
+                {
+                    csaladicsomag ujcs = new csaladicsomag();
+                    ujcs.csaladazon = csaladAzon;
+                    ujcs.osszsuly = suly;
+                    ujcs.osszterfogat = terfogat;
+                    ujcs.csomagok = new List<csomag>();
+
+                    csomag uj = new csomag();
+                    uj.azon = csomagAzon;
+                    uj.suly = suly;
+                    uj.terfogat = terfogat;
+
+                    ujcs.csomagok.Add(uj);
+
+                    csaladok.Add(csaladAzon, ujcs);
+                }
+            }
+
+            sr.Close();
+            return csaladok;
+        }
+
+        static kontener[] initkontener()
+        {
+            kontener[] k = new kontener[5];
+            for (int i = 0; i < 5; i++)
+            {
+                kontener uj = new kontener();
+                uj.azon = i + 1;
+                uj.erokar = i - 2;
+                uj.suly = 0;
+                uj.terfogat = 0;
+                uj.csaladok = new List<csaladicsomag>();
+                k[i] = uj;
+            }
+
+            return k;
+        }
+
+        static bool belefer(kontener k, csaladicsomag cs)
+        {
+            if (k.suly + cs.osszsuly <= 1500)
+            {
+                if (k.terfogat + cs.osszterfogat <= 6.0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        static string legnehezebbk(Dictionary<string, csaladicsomag> cs, int k)
+        {
+            List<csaladicsomag> lista = new List<csaladicsomag>();
+            foreach (KeyValuePair<string, csaladicsomag> elem in cs)
+            {
+                lista.Add(elem.Value);
+            }
+
+            for (int i = 0; i < lista.Count - 1; i++)
+            {
+                for (int j = i + 1; j < lista.Count; j++)
+                {
+                    if (lista[i].osszsuly < lista[j].osszsuly)
+                    {
+                        csaladicsomag temp = lista[i];
+                        lista[i] = lista[j];
+                        lista[j] = temp;
+                    }
+                }
+            }
+
+            return lista[k].csaladazon;
+        }
+
+        static double sulypont(kontener[] k)
+        {
+            double ossznyomatek = 0;
+            double osszsuly = 0;
+
+            for (int i = 0; i < k.Length; i++)
+            {
+                ossznyomatek = ossznyomatek + (k[i].suly * k[i].erokar);
+                osszsuly = osszsuly + k[i].suly;
+            }
+
+            if (osszsuly == 0)
+            {
+                return 0;
+            }
+
+            return ossznyomatek / osszsuly;
+        }
+
+        static int legkevesbeelter(kontener[] k, csaladicsomag cs)
+        {
+            double legkisebbElteres = 1000000;
+            int legjobbIndex = -1;
+
+            for (int i = 0; i < k.Length; i++)
+            {
+                if (belefer(k[i], cs))
+                {
+                    kontener[] masolat = new kontener[5];
+                    for (int j = 0; j < 5; j++)
+                    {
+                        masolat[j] = k[j];
+                    }
+
+                    masolat[i].suly = masolat[i].suly + cs.osszsuly;
+                    double ujCG = sulypont(masolat);
+
+                    double elteres = Math.Abs(ujCG);
+
+                    if (elteres < legkisebbElteres)
+                    {
+                        legkisebbElteres = elteres;
+                        legjobbIndex = i;
+                    }
+                }
+            }
+
+            return legjobbIndex;
+        }
+
+        static kontener[] szimulacio()
+        {
+            kontener[] k = initkontener();
+            Dictionary<string, csaladicsomag> csaladok = beolvas("csomagok.csv");
+
+            for (int i = 0; i < csaladok.Count; i++)
+            {
+                string csaladNev = legnehezebbk(csaladok, i);
+                csaladicsomag cs = csaladok[csaladNev];
+
+                int index = legkevesbeelter(k, cs);
+
+                if (index != -1)
+                {
+                    k[index].suly = k[index].suly + cs.osszsuly;
+                    k[index].terfogat = k[index].terfogat + cs.osszterfogat;
+                    k[index].csaladok.Add(cs);
+                }
+            }
+
+            return k;
+        }
+
+        static void Main(string[] args)
+        {
+            kontener[] k = szimulacio();
+            
+            Console.WriteLine("LUFTHANSA JÁRAT RAKODÁSI TERV");
+            Console.WriteLine();
+
+            for (int i = 0; i < k.Length; i++)
+            {
+                Console.WriteLine($"Konténer {k[i].azon} (Erőkar: {k[i].erokar}): {k[i].suly:0.00} kg / {k[i].terfogat:0.00} m^3 - {k[i].csaladok.Count} család");
+            }
+
+            double cg = sulypont(k);
+
+            Console.WriteLine();
+            Console.WriteLine($"A repülőgép VÉGSŐ súlypontja (CG): {cg:0.0000}");
+            Console.WriteLine();
+
+            if (Math.Abs(cg) < 0.5)
+            {
+                Console.WriteLine("A gép tökéletes egyensúlyban van. Felszállás engedélyezve!");
+            }
+            else
+            {
+                Console.WriteLine("A gép nem szállhat fel.");
+            }
+
+            Console.ReadLine();
+        }
+    }
+}
